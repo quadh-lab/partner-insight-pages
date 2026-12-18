@@ -203,6 +203,17 @@ td .sub{color:var(--muted); font-size:12.5px; margin-top:1px}
 .mxh .q.listed{background:var(--mx-listed)}
 .mxh .q.miss{border:1.5px dashed var(--mx-miss)}
 .mxs{columns:2 380px; column-gap:32px}
+/* 오리지널 탭 판(난이도 × WEEK, 2026-12-18) — 매트릭스와 같은 색 규칙, 칸이 적어 숫자를 크게 */
+.vb td,.vb th{vertical-align:middle}
+.vb td.nm{white-space:nowrap; padding-right:14px}
+.vb .vb-c{text-align:center; width:64px; padding:4px 3px}
+.vb .vb-x{border-left:1px solid var(--line)}
+.vb .vq{display:inline-block; min-width:44px; height:24px; line-height:24px; border-radius:5px; font-size:12.5px; font-weight:600; font-variant-numeric:tabular-nums; box-sizing:border-box; padding:0 6px}
+.vb .vq small{font-weight:400; font-size:10.5px; margin-left:1px}
+.vb .vq.sold{background:var(--accent); color:#fff}
+.vb .vq.listed{background:var(--mx-listed); color:var(--ink-2)}
+.vb .vq.miss{border:1.5px dashed var(--mx-miss)}
+.vb .vq.none{color:var(--muted); font-weight:400}
 .mxs-row{display:flex; align-items:center; gap:8px; break-inside:avoid; padding:4px 0; border-bottom:1px solid var(--line); font-size:12.5px}
 .mxs-nm{flex:1; min-width:0}
 .mxs-rev{color:var(--ink-2); font-size:12px; font-variant-numeric:tabular-nums; white-space:nowrap}
@@ -365,6 +376,7 @@ input[type=password], input[type=text]{
     <button class="tab" role="tab" data-p="tail">롱테일·만료</button>
     <button class="tab" role="tab" data-p="sig-killer">변형-킬러변형</button>
     <button class="tab" role="tab" data-p="sig-grammar">변형-변형어법</button>
+    <button class="tab" role="tab" data-p="orig-voca">오리지널-단어장</button>
     <button class="tab" role="tab" data-p="data">데이터 관리</button>
     <button class="excl-tog" id="exclTog" type="button" aria-pressed="true" title="정밀(기본): 통계 제외 고객의 구매를 뺀 값 · 끄면 모든 고객을 합친 값"></button>
   </div>
@@ -377,6 +389,7 @@ input[type=password], input[type=text]{
   <section class="panel" id="p-tail"></section>
   <section class="panel" id="p-sig-killer"></section>
   <section class="panel" id="p-sig-grammar"></section>
+  <section class="panel" id="p-orig-voca"></section>
   <section class="panel" id="p-data"></section>
 
   <p class="footer">qhl 대치메타 판매데이터 · 실시간 현황(붙여넣기) + 정산내역(엑셀) 기준으로 집계합니다</p>
@@ -426,14 +439,17 @@ function buildItem(id, raw){
   if(wons.length>=3){ rent=wons[0]; own=wons[1]; rev=wons[wons.length-1]; }
   else if(wons.length===2){ rent=wons[0]; own=wons[1]; }
   else if(wons.length===1){ rev=wons[0]; }
-  return {id, name, rent, own, rev, buyers, status, expiry, dday, ...classify(name)};
+  if(isOriginalExpiry(expiry)) ORIGINAL_NAMES.add(name);   // 붙여넣기로 들어온 오리지널도 정산 쪽 이름표에 (2026-12-18 패널)
+  return {id, name, rent, own, rev, buyers, status, expiry, dday, ...classify(name, expiry)};
 }
-function classify(name){
-  let grade=(name.match(/^(고1|고2|고3|중1|중2|중3|초[1-6])/)||[])[1]||'';
+function classify(name, expiry){
+  // 앞머리 행사 꼬리표 «【방학특강】 고등 D.VOCA …»(2026-12-18 단어장)는 떼고 읽는다 — 학년·시리즈 이름이 그 뒤에서 시작한다
+  const head=name.replace(/^【[^】]*】\s*/,'');
+  let grade=(head.match(/^(고1|고2|고3|중1|중2|중3|초[1-6])/)||[])[1]||'';
   // 전국연합 기출문제집처럼 학년이 뒤에 오는 제목(…영어독해 고1 3강 워크북)도 학년으로 잡는다
   if(!grade) grade=(name.match(/(?:^|\s)(고[123]|중[123])(?=\s|$)/)||[])[1]||'';
-  if(!grade && /^고등/.test(name)) grade='고등';
-  if(!grade && /^중등/.test(name)) grade='중등';
+  if(!grade && /^고등/.test(head)) grade='고등';
+  if(!grade && /^중등/.test(head)) grade='중등';
   if(!grade) grade='기타';
   const pub=(name.match(/([A-Za-z가-힣]+\([A-Za-z가-힣]+\))/)||[])[1]||'기타';
   // 자료 유형 4종: 분석자료(서버 제목은 '4단 분석자료') · 워크북(중학은 '본문 워크북') · 변형문제 · 파이널(2026-09-20 추가 — 없으면 117권이 «기타»로 떨어졌다)
@@ -444,6 +460,8 @@ function classify(name){
   // 변형 계열(SIGNATURES — 킬러변형·변형어법)은 유형으로는 변형문제에 합친다(2026-11-18 사용자 «변형어법도 변형문제로 포함해서 보이면 될 것»)
   else if(name.includes('변형문제')||sig) type='변형문제';
   else if(name.includes('파이널')) type='파이널';
+  // 단어장(2026-12-18, D.VOCA 방학특강) — 지문 원본이 없는 오리지널 콘텐츠. 구분은 아래에서 «오리지널»
+  else if(name.includes('단어장')) type='단어장';
   else if(name.includes('본문 워크북')) type='본문 워크북';
   else if(name.includes('워크북')) type='워크북';
   const teacher=(name.match(/by\s+(.+)$/)||[])[1]||'';
@@ -457,24 +475,32 @@ function classify(name){
   const mt=!chm&&!bb&&name.match(/\bMT(\d)\b/);
   // Reading Power 유형편은 «Unit 01» 이 과 번호다(2026-11-11 — 전엔 못 잡아 Unit 하나하나가 따로 시리즈가 되어 모의고사 칩 목록에 36줄로 흩어졌다)
   const un=!chm&&!bb&&!mt&&name.match(/(?<=^|\s)Unit\s*(\d+)(?=\s|$)/);
+  // 단어장 D.VOCA 는 «WEEK 1»~«WEEK 6» 이 칸 번호다(2026-12-18 — 안 잡으면 WEEK 마다 따로 시리즈가 된다)
+  const wk=!chm&&!bb&&!mt&&!un&&name.match(/(?<=^|\s)WEEK\s*(\d+)(?=\s|$)/);
   if(bb){ chm=bb; chCode=bb[1]; chLabel=bb[1]; chUnit='강'; chapter=''; }
   else if(mt){ chm=mt; chapter=String(12+ +mt[1]); chUnit='강'; chLabel=mt[0]; }
   else if(un){ chm=un; chapter=String(+un[1]); chUnit='Unit'; }
+  else if(wk){ chm=wk; chapter=String(+wk[1]); chUnit='WEEK'; }
   // 과 번호 밖의 단원 — 매트릭스 오른쪽 끝 덧붙은 열에 표기 그대로 놓는다.
   // 교과서 Special Lesson «SL»·«SL1»·«SL2»(2026-10-28) · RP «CR 01» → «CR1» · 수능특강 Light «TEST»(2026-11-11 — 전엔 따로 시리즈가 됐다)
-  const slm=chapter?null:name.match(/(?:^|\s)(SL\d?|TEST|CR\s?\d+)(?=\s|$)/);
+  // 단어장 «합본»(WEEK 1~6 한 권, 2026-12-18 보류 중)도 같은 덧붙은 열
+  const slm=chapter?null:name.match(/(?:^|\s)(SL\d?|TEST|CR\s?\d+|합본)(?=\s|$)/);
   const sl=slm?slm[1].replace(/^CR\s?0*(\d+)$/,'CR$1'):'';
   // 구분: 교과서(출판사 패턴) / 수능·모의고사(월·학평·모평 등) / 부교재(올림포스·수능특강 등 그 외)
   let category;
   if(pub!=='기타') category='교과서';
   else if(/(모의고사|학평|모평|평가원|교육청)/.test(name) || /\d{1,2}\s*월/.test(name)) category='수능/모의고사';
   else category='부교재';
-  let course=name.replace(/^(고1|고2|고3|중1|중2|중3|초[1-6]|고등|중등)\s*/,'').replace(/\s*by\s+.+$/,'');
+  // 오리지널 = 작업 원본(교과서·모의고사·부교재 지문)이 없는 자체 콘텐츠(2026-12-18 사용자 «단어장 말고 다른것도 생길거야»).
+  // 판정 근거는 제목이 아니라 쏠북 그룹 «영어 오리지널 콘텐츠» — 원본 라이선스가 없어 만료일이 2101.01.31 로 찍힌다(나머지 992권은 전부 2027).
+  // 정산 내역은 만료일이 없으므로 최신 스냅샷에서 모은 이름표(ORIGINAL_NAMES)로 맞춘다. 단어장은 그룹과 상관없이 오리지널.
+  if(type==='단어장' || isOriginalExpiry(expiry) || ORIGINAL_NAMES.has(name)) category='오리지널';
+  let course=head.replace(/^(고1|고2|고3|중1|중2|중3|초[1-6]|고등|중등)\s*/,'').replace(/\s*by\s+.+$/,'');
   const cut=course.search(/[A-Za-z가-힣]+\(/);
   if(cut>0) course=course.slice(0,cut);
   else if(chm){ const ci=course.indexOf(chm[0]); if(ci>0) course=course.slice(0,ci); }
   else if(slm){ const ci=course.indexOf(slm[1]); if(ci>0) course=course.slice(0,ci); }   // «… 기본 CR 01» → «… 기본» (교과서 SL 은 위 출판사 자르기에서 이미 떨어진다)
-  course=course.replace(/(변형문제 어법편\s*-\s*변형어법|\d단\s*분석자료|분석자료|변형문제|본문 워크북|워크북|파이널|킬러변형|변형어법|어법실전)/g,'').replace(/\(([^)]{2,})\)/g,'')   // 킬러변형도 유형 낱말처럼 떼어 «고2 2026 9월» 형제들과 같은 시리즈로 묶는다
+  course=course.replace(/(변형문제 어법편\s*-\s*변형어법|\d단\s*분석자료|분석자료|변형문제|본문 워크북|워크북|파이널|킬러변형|변형어법|어법실전|단어장)/g,'').replace(/\(([^)]{2,})\)/g,'')   // 킬러변형도 유형 낱말처럼 떼어 «고2 2026 9월» 형제들과 같은 시리즈로 묶는다
     .replace(/(?:^|\s)(고[123]|중[123])(?=\s|$)/,'').trim()||'기타'; // 뒤에 붙은 학년은 시리즈 키 앞에 이미 있으니 뺀다
   return {grade,pub,type,sig,teacher,chapter,chUnit,chLabel,chCode,sl,course,category};
 }
@@ -486,6 +512,11 @@ const SIGNATURES=[
   {key:'킬러변형', tab:'sig-killer', short:'킬', alias:[], desc:'모의고사 고난도 지문(20~40번)을 유형별로 변형한 문제집 — 회차·학년마다 1권'},
   {key:'변형어법', tab:'sig-grammar', short:'어', alias:['어법실전'], desc:'모의고사 지문으로 만든 어법 문제집(밑줄·네모·빈칸 영작·서술형) — 회차·학년마다 1권'},
 ];
+// 오리지널 판정 — 원본 라이선스가 없는 자료는 쏠북이 만료일을 2101.01.31 로 준다(2026-12-18 실측: 오리지널 그룹 6권만 2101, 나머지 2027)
+const isOriginalExpiry=e=>+String(e||'').slice(0,4)>=2100;
+const ORIGINAL_NAMES=new Set();
+// 스냅샷 전체에서 오리지널 자료 이름을 모은다 — classify 를 돌리기 전에 부른다(정산 제목은 만료일이 없어서 이 이름표로 판정)
+function noteOriginals(snaps){ snaps.forEach(sn=>sn.items.forEach(it=>{ if(isOriginalExpiry(it.expiry)) ORIGINAL_NAMES.add(it.name); })); }
 function sigOf(name){ const s=SIGNATURES.find(s=>[s.key,...s.alias].some(k=>name.includes(k))); return s?s.key:''; }
 // 빠바 단원 순번: 같은 시리즈 안에서 P코드 → MT → 고난도 → 실전N회 순으로 정렬해 1부터 매긴다(현황판 순번과 같은 순서).
 function bbbOrdinals(items){
@@ -552,13 +583,14 @@ if(!state || !Array.isArray(state.snaps) || !state.snaps.length){
   state={snaps:[],txns:[]};
   if(SEED.length) state.snaps.push({date:SEED_DATE, declared:80, items:SEED.map(r=>({
     id:r[0], name:r[1], rent:r[2], own:r[3], rev:r[4], buyers:r[5],
-    status:'판매중', expiry:r[6], dday:r[7], ...classify(r[1])
+    status:'판매중', expiry:r[6], dday:r[7], ...classify(r[1],r[6])
   }))});
   state.txns=SEED_TXNS.map(r=>({tid:String(r[0]),dt:r[1],name:r[2],status:'결제완료',price:r[3],cust:String(r[4]),method:r[5],fee:r[6],amount:r[7],net:r[8]}));
   saveState(state);
 }
 if(!Array.isArray(state.txns)) state.txns=[];
-state.snaps.forEach(sn=>sn.items.forEach(it=>Object.assign(it,classify(it.name))));
+noteOriginals(state.snaps);
+state.snaps.forEach(sn=>sn.items.forEach(it=>Object.assign(it,classify(it.name,it.expiry))));
 function sortSnaps(){ state.snaps.sort((a,b)=>a.date<b.date?-1:1); }
 function sortTxns(){ state.txns.sort((a,b)=>a.dt<b.dt?-1:1); }
 
@@ -1132,9 +1164,9 @@ const MIX_TYPE=t=>t==='본문 워크북'?'워크북':(t||'기타');   // 중학 
 // sub: 툴팁에 한 단계 더 쪼갠 내역을 붙인다(학년 → 고1·고2·학년 무관, 유형 → 원래 표기, 구분 → 출판사·교재)
 const MIX_DIMS=[
   {k:'type', title:'자료 유형', of:it=>MIX_TYPE(it.type), sub:it=>it.sig||it.type,   // 변형 계열(킬러변형·변형어법)은 변형문제에 합치되 툴팁 내역엔 제 이름으로
-   order:[['분석자료','var(--s5)'],['워크북','var(--s1)'],['변형문제','var(--s3)'],['파이널','var(--s4)'],['기타','var(--baseline)']]},
+   order:[['분석자료','var(--s5)'],['워크북','var(--s1)'],['변형문제','var(--s3)'],['파이널','var(--s4)'],['단어장','var(--s7)'],['기타','var(--baseline)']]},   // 단어장 2026-12-18
   {k:'cat', title:'구분', of:it=>it.category, sub:it=>it.pub!=='기타'?it.pub:it.course,
-   order:[['교과서','var(--s1)'],['수능/모의고사','var(--s2)'],['부교재','var(--s3)']]},
+   order:[['교과서','var(--s1)'],['수능/모의고사','var(--s2)'],['부교재','var(--s3)'],['오리지널','var(--s7)']]},   // 오리지널 = 원본 지문 없는 자체 콘텐츠(2026-12-18)
   {k:'lvl', title:'학년', of:it=>MIX_LEVEL(it.grade), sub:it=>it.grade==='고등'?'학년 무관':it.grade,
    order:[['고등','var(--s1)'],['중등','var(--s2)'],['학년 미상','var(--baseline)']]},
 ];
@@ -1533,6 +1565,137 @@ function renderSig(A){
   SIGNATURES.forEach(S=>{ const p=$('#p-'+S.tab); if(p) p.innerHTML=htmlBy[S.tab]||''; });
   draw.forEach(f=>f());
 }
+/* ================= 오리지널 상품 탭 (2026-12-18 «오리지널-단어장») =================
+   오리지널 = 작업 원본(교과서·모의고사·부교재 지문)이 없는 자체 콘텐츠. 유형마다 자기 탭을 갖는다(변형 계열 «변형-○○» 탭과 같은 짜임).
+   새 오리지널 상품이 생기면 ORIGINALS 에 한 줄 + 탭 버튼·패널 한 쌍을 더한다.
+   levels·cols = 판(난이도 × 칸)의 줄·열. 판의 줄은 «학년 × 난이도», 아직 없는 난이도도 줄로 세워 미등록(제작 예정)을 보인다. */
+const ORIGINALS=[
+  {key:'단어장', tab:'orig-voca', levels:['기본','심화','고난도'], weeks:6, unit:'WEEK', extra:'합본',
+   desc:'방학특강 D.VOCA — 난이도(기본·심화·고난도)마다 WEEK 1~6, 한 권에 DAY 5개'},
+];
+function renderOrig(A){
+  const draw=[], htmlBy={};
+  const sgn=(v,f)=>v>0?'▲ '+f(v):v<0?'▼ '+f(-v):'변동 없음';
+  const cls=v=>v>0?'up':v<0?'down':'';
+  const custMap=new Map(A.custs.map(c=>[c.cust,c]));
+  ORIGINALS.forEach((O,oi)=>{
+    const items=A.latest.items.filter(i=>i.type===O.key);
+    if(!items.length){
+      htmlBy[O.tab]=`<div class="card"><h2>${esc(O.key)} <span class="chip acc">오리지널</span></h2>
+        <div class="empty">아직 등록된 ${esc(O.key)}이 없습니다 — 제목에 «${esc(O.key)}» 이 든 자료가 수집되면 이 탭에 자동으로 잡힙니다.</div></div>`;
+      return;
+    }
+    const launch=sigLaunch(A,items);
+    const days=daysBetween(launch, A.latest.date)+1;
+    const pm=A.prev?itemMap(A.prev):new Map();
+    const rev=items.reduce((a,i)=>a+i.rev,0), buyers=items.reduce((a,i)=>a+i.buyers,0);
+    const dRev=A.prev?items.reduce((a,i)=>a+i.rev-((pm.get(i.id)||{}).rev||0),0):null;
+    const dBuy=A.prev?items.reduce((a,i)=>a+i.buyers-((pm.get(i.id)||{}).buyers||0),0):null;
+    const names=new Set(items.map(i=>i.name)), nameMap=new Map(items.map(i=>[i.name,i]));
+    const tx=A.txns.filter(t=>names.has(t.name));
+    const optOf=t=>{ const it=nameMap.get(t.name); return (it&&it.own===t.price)?'own':(it&&it.rent===t.price)?'rent':(t.price>=5000?'own':'rent'); };
+    const own=tx.filter(t=>optOf(t)==='own').length, rent=tx.length-own;
+    const net=tx.reduce((a,t)=>a+t.net,0), amount=tx.reduce((a,t)=>a+t.amount,0);
+    const custs=[...new Set(tx.map(t=>t.cust))];
+    const teachers=custs.filter(c=>A.segOf.get(c)==='선생님').length;
+    const firstSale=tx.length?tx[0].dt.slice(0,10):'';
+    // ── 판: 줄 = 학년 × 난이도. 난이도는 시리즈 이름(course) 끝 낱말 — «D.VOCA 심화» → 심화
+    const lvOf=it=>O.levels.find(l=>it.course.split(/\s+/).pop()===l)||it.course;
+    const grades=[...new Set(items.map(i=>i.grade))].sort((a,b)=>(a==='고등'?0:1)-(b==='고등'?0:1)||(a<b?-1:1));
+    const brand=(items[0].course.split(/\s+/).slice(0,-1).join(' ')||'').trim();   // «D.VOCA»
+    const lvAll=[...O.levels, ...[...new Set(items.map(lvOf))].filter(l=>!O.levels.includes(l))];
+    const rows=[];
+    grades.forEach(g=>lvAll.forEach(l=>{
+      const its=items.filter(i=>i.grade===g&&lvOf(i)===l);
+      rows.push({g, l, label:`${g} ${brand?brand+' ':''}${l}`, its, cell:w=>its.find(i=>(+i.chapter||0)===w), ext:its.find(i=>i.sl===O.extra)});
+    }));
+    const planned=grades.length*O.levels.length*O.weeks;
+    const onSale=items.filter(i=>i.status==='판매중').length;
+    const weeks=[...Array(O.weeks)].map((_,k)=>k+1);
+    const cellTip=(r,w,it)=>it?`${esc(shortName(it))} · ${esc(it.status)} · 구매 ${it.buyers}개 · ${won(it.rev)}`:`미등록 — ${esc(r.label)} ${w}`;
+    const qc=(r,w,it,dash)=>`<td class="vb-c">${it
+      ?`<span class="vq ${it.buyers>0?'sold':'listed'}" title="${cellTip(r,w,it)}">${it.buyers>0?it.buyers+'<small>개</small>':'0'}</span>`
+      :`<span class="vq ${dash?'miss':'none'}" title="${cellTip(r,w,null)}">${dash?'':'—'}</span>`}</td>`;
+    const board=`<div class="tblwrap"><table class="vb">
+      <thead><tr><th>시리즈</th>${weeks.map(w=>`<th class="vb-c">${O.unit} ${w}</th>`).join('')}${O.extra?`<th class="vb-c vb-x">${esc(O.extra)}</th>`:''}<th class="num">구매</th><th class="num">거래액</th><th class="num">${O.unit} 1 대비 마지막 ${O.unit}</th></tr></thead>
+      <tbody>${rows.map(r=>{
+        const b=r.its.reduce((a,i)=>a+i.buyers,0), v=r.its.reduce((a,i)=>a+i.rev,0);
+        const w1=(r.cell(1)||{}).buyers||0, wl=(r.cell(O.weeks)||{}).buyers||0;
+        return `<tr><td class="nm">${esc(r.label)}${r.its.length?'':' <span class="chip">미등록</span>'}</td>
+          ${weeks.map(w=>qc(r,O.unit+' '+w,r.cell(w),true)).join('')}${O.extra?qc(r,O.extra,r.ext,false).replace('class="vb-c"','class="vb-c vb-x"'):''}
+          <td class="num">${r.its.length?b+'개':''}</td><td class="num">${r.its.length?won(v):''}</td>
+          <td class="num ${w1?'':'zero'}">${w1?Math.round(wl/w1*100)+'%':'—'}</td></tr>`; }).join('')}</tbody></table></div>`;
+    // ── WEEK 별 구매(실시간 누적) — 6주를 끝까지 따라오는지
+    const wkPts=weeks.map(w=>{
+      const per=rows.filter(r=>r.cell(w)).map(r=>({l:r.label, n:r.cell(w).buyers}));
+      return {w, value:per.reduce((a,p)=>a+p.n,0), per};
+    });
+    const w1all=wkPts[0].value;
+    // ── 구매 방식(정산) — 고객마다 몇 권을, 한 번에 샀나 나눠 샀나
+    const byCust=new Map();
+    tx.forEach(t=>{ if(!byCust.has(t.cust)) byCust.set(t.cust,{names:new Set(),days:new Set(),levels:new Set()});
+      const g=byCust.get(t.cust); g.names.add(t.name); g.days.add(t.dt.slice(0,10)); const it=nameMap.get(t.name); if(it) g.levels.add(it.grade+' '+lvOf(it)); });
+    const cg=[...byCust.values()];
+    const dist=[...Array(O.weeks)].map((_,k)=>({k:k+1, n:cg.filter(g=>Math.min(g.names.size,O.weeks)===k+1).length}));
+    const oneGo=cg.filter(g=>g.names.size>1&&g.days.size===1).length, split=cg.filter(g=>g.names.size>1&&g.days.size>1).length, single=cg.filter(g=>g.names.size===1).length;
+    const multiLv=cg.filter(g=>g.levels.size>1).length;
+    const otherBuy=custs.filter(c=>{ const g=custMap.get(c); return g&&g.buys.some(b=>!names.has(b.name)); }).length;
+    const D=sigDaily(A,items,launch);
+    const tbl=items.map(it=>{
+      const pv=pm.get(it.id)||{rev:0,buyers:0};
+      const m=A.momentum.find(x=>x.it.id===it.id)||{};
+      const t=tx.filter(x=>x.name===it.name), o=t.filter(x=>optOf(x)==='own').length;
+      return {it, dRev:A.prev?it.rev-pv.rev:0, dBuy:A.prev?it.buyers-pv.buyers:0, mom:m, n:t.length, own:o, rent:t.length-o, net:t.reduce((a,x)=>a+x.net,0),
+        last:t.length?t[t.length-1].dt.slice(0,10):''};
+    }).sort((a,b)=>a.it.grade.localeCompare(b.it.grade)||O.levels.indexOf(lvOf(a.it))-O.levels.indexOf(lvOf(b.it))||(+a.it.chapter||99)-(+b.it.chapter||99));
+    const lag=lagChip(A);
+    let html=`<div class="card">
+      <h2>${esc(O.key)} <span class="chip acc">오리지널</span> <span class="zero" style="font-weight:400">· 상품 ${items.length}개 · 첫 등록 ${launch} (${days}일째)</span></h2>
+      <p class="desc">${esc(O.desc)} — 구분은 «오리지널»(원본 지문 없는 자체 콘텐츠), 유형 집계에서는 «${esc(O.key)}». ${lag}</p>
+      <div class="kpis" style="margin:0 0 14px">
+        <div class="tile"><div class="lb">판매 중</div><div class="v">${onSale}<small>권</small> <span class="vsep">/</span> ${planned}<small>권</small></div><div class="d">계획 = 학년 ${grades.length} × 난이도 ${O.levels.length} × ${O.unit} ${O.weeks}${items.length>onSale?` · 등록 ${items.length}권`:''}</div></div>
+        <div class="tile"><div class="lb">누적 거래액</div><div class="v">${wonT(rev)}</div><div class="d ${dRev===null?'':cls(dRev)}">${dRev===null?'다음 수집부터 증감 표시':cmpWord(A)+' '+sgn(dRev,won)}</div></div>
+        <div class="tile"><div class="lb">누적 구매 갯수</div><div class="v">${buyers}<small>개</small></div><div class="d ${dBuy===null?'':cls(dBuy)}">${dBuy===null?'실시간 수집 기준':cmpWord(A)+' '+sgn(dBuy,v=>v+'개')}</div></div>
+        <div class="tile"><div class="lb">정산 확정 구매</div><div class="v">${tx.length}<small>개</small></div><div class="d">${tx.length?`대여 ${rent} · 소장 ${own} · 정산액 ${won(net)}`:'정산 내역에 아직 없음'}</div></div>
+        <div class="tile"><div class="lb">구매자</div><div class="v">${custs.length}<small>명</small></div><div class="d">${custs.length?`선생님 ${teachers}명 · 학생 ${custs.length-teachers}명`:'정산 내역 기준'}</div></div>
+        <div class="tile"><div class="lb">첫 판매</div><div class="v" style="font-size:20px">${firstSale?md(firstSale):'—'}</div><div class="d">${firstSale?`등록 후 ${daysBetween(launch,firstSale)}일째 · 정산 기준`:'정산 내역에 아직 없음'}</div></div>
+      </div>
+      <div class="mxt">난이도 × ${O.unit} <span class="zero" style="font-weight:400">— 칸 숫자 = 누적 구매 갯수(실시간) · 파랑 = 팔림 · 회색 = 등록·미판매 · 주황 점선 = 미등록</span></div>
+      ${board}
+    </div>
+    <div class="grid2">
+      <div class="card"><h2>${O.unit}별 구매 — 끝까지 따라오나</h2><p class="desc">${O.unit}마다 누적 구매 갯수(난이도 합). ${w1all?`마지막 ${O.unit} ${O.weeks} 는 ${O.unit} 1 의 <b>${Math.round(wkPts[O.weeks-1].value/w1all*100)}%</b>`:`아직 ${O.unit} 1 판매가 없습니다`}</p><div class="chart" id="og-wk-${oi}"></div></div>
+      <div class="card"><h2>구매 방식 — 몇 권을, 어떻게 샀나</h2><p class="desc">정산 기준 고객 ${cg.length}명 · 숫자 = 사람 수${cg.length?` · 여러 권을 <b>한 번에</b> ${oneGo}명 · <b>나눠서</b> ${split}명 · 한 권만 ${single}명${multiLv?` · 난이도 둘 이상 ${multiLv}명`:''} · 다른 자료도 산 사람 ${otherBuy}명`:''}</p>
+        ${cg.length?`<div class="chart" id="og-dist-${oi}"></div>`:'<div class="empty">정산 내역이 들어오면 고객별 구매 권수가 표시됩니다.</div>'}</div>
+    </div>
+    <div class="card"><h2>하루 판매 — 첫 등록일부터</h2><p class="desc">확정 = 정산 기준(취소 짝 뺌) · 잠정 = 스냅샷 차이 · 방학 시즌(12월 말~2월)에 몰리는지 본다</p><div class="chart" id="og-daily-${oi}"></div></div>
+    <div class="card"><h2>권별</h2>
+      <div class="tblwrap"><table>
+        <thead><tr><th>상품</th><th>추세</th><th class="num">${esc(cmpWord(A)||'전일대비')}</th><th class="num">누적 구매</th><th class="num">누적 거래액</th><th class="num">정산 구매</th><th class="num">정산액</th><th class="num">마지막 판매</th></tr></thead>
+        <tbody>${tbl.map(r=>`<tr>
+          <td><div class="nm" style="white-space:nowrap">${esc(shortName(r.it))} ${r.it.status==='판매중'?`<span class="chip good">판매중</span>`:/판매중단$/.test(r.it.status)?`<span class="chip warn">${esc(r.it.status)}</span>`:`<span class="chip">${esc(r.it.status)}</span>`}</div>
+              <div class="sub">${esc(r.it.grade)} · ${esc(r.it.category)} · ${esc(r.it.type)} · 대여 ${won(r.it.rent)} / 소장 ${won(r.it.own)}</div></td>
+          <td>${MOM_CHIP(r.mom.tag)}</td>
+          <td class="num ${r.dBuy>0?'up':r.dBuy<0?'dn':'zero'}">${r.dBuy>0?'+'+r.dBuy+'개':r.dBuy<0?'−'+(-r.dBuy)+'개':'—'}<div class="sub">${r.dRev>0?'+'+won(r.dRev):r.dRev<0?'−'+won(-r.dRev):''}</div></td>
+          <td class="num">${r.it.buyers}개</td><td class="num">${won(r.it.rev)}</td>
+          <td class="num">${r.n}개<div class="sub">대여 ${r.rent} · 소장 ${r.own}</div></td>
+          <td class="num">${won(r.net)}</td><td class="num zero">${r.last?md(r.last):'—'}</td></tr>`).join('')}</tbody></table></div>
+    </div>`;
+    draw.push(()=>{
+      colChart($('#og-wk-'+oi), wkPts.map(p=>({x:`${O.unit} ${p.w}`, value:p.value,
+        tipHtml:`<div class="t1">${O.unit} ${p.w} · ${p.value}개${w1all&&p.w>1?` (${O.unit} 1 의 ${Math.round(p.value/w1all*100)}%)`:''}</div><div class="t2">${p.per.length?p.per.map(x=>`${esc(x.l)} ${x.n}개`).join('<br>'):'등록된 권 없음'}</div>`})), {h:170, fmtTick:v=>Number.isInteger(v)?v+'개':''});   // 판매 0이면 눈금이 0.5 단위라 «1개» 가 겹쳐 찍혔다(12-18 QA)
+      if(cg.length) hbar($('#og-dist-'+oi), dist.map(d=>({label:d.k===O.weeks?`${d.k}권 이상`:`${d.k}권`, value:d.n, vlabel:d.n+'명', color:'var(--s7)',
+        tipHtml:`<div class="t1">${d.k===O.weeks?d.k+'권 이상':d.k+'권'} 산 고객</div><div class="t2">${d.n}명</div>`})), {valW:60});
+      colChart($('#og-daily-'+oi), D.map(d=>({x:md(d.date), value:d.value,
+        tipHtml:`<div class="t1">${d.date} (${DOW[new Date(d.date).getUTCDay()]}) ${d.settled?'<span class="chip good">확정</span>':'<span class="chip">잠정</span>'}</div><div class="t2">`+
+          (d.settled?`정산 ${d.settle}개 · ${won(d.settleAmt)}${d.snap!==null?`<br>수집 차이로는 ${d.snap}개 · ${won(d.snapAmt)}`:''}`
+                    :(d.snap===null?'이날 스냅샷이 없습니다':`수집 차이 ${d.snap}개 · ${won(d.snapAmt)}`))+`</div>`})), {h:170, emptyMsg:'등록 후 스냅샷이 쌓이면 표시됩니다.'});
+    });
+    htmlBy[O.tab]=html;
+  });
+  ORIGINALS.forEach(O=>{ const p=$('#p-'+O.tab); if(p) p.innerHTML=htmlBy[O.tab]||''; });
+  draw.forEach(f=>f());
+}
 function buildInsights(A){
   // 각 인사이트에 그룹을 붙인다 — change(이번에 달라진 것) / act(먼저 손댈 곳) / struct(구조적 사실)
   const out=[]; const add=(g,t)=>out.push({g,t});
@@ -1869,12 +2032,13 @@ function renderRank(A){
 // 자료 유형 4종과 매트릭스 약자. 본문 워크북도 워크북이므로 '워본'(그냥 '본'이면 다른 갈래로 읽힌다). 파이널은 2026-09-20 추가.
 const TYPE_FAMS=[['분석자료','분'],['워크북','워'],['변형문제','변'],['파이널','파']];
 // 시리즈가 갖춰야 할 유형 목록 — 고등(교과서·부교재·모의고사)은 4종 전부, 중학 라인은 본문 워크북 하나.
-const TYPE_SHORT_OF=tp=>tp==='본문 워크북'?'워본':(TYPE_FAMS.find(([t])=>t===tp)||[,'·'])[1];
+const TYPE_SHORT_OF=tp=>tp==='본문 워크북'?'워본':tp==='단어장'?'단':(TYPE_FAMS.find(([t])=>t===tp)||[,'·'])[1];
 function seriesFams(sr){
+  if(sr.items.some(i=>i.type==='단어장')) return [['단어장','단']];   // 단어장 시리즈(D.VOCA 기본·심화·고난도)는 단어장 한 줄 — 분·워·변·파 빈칸을 제작 후보로 치지 않는다
   return sr.items.some(i=>i.type==='본문 워크북') ? [['본문 워크북','워본']] : TYPE_FAMS;
 }
 // 과 번호 표기 — «3과»·«3강», RP 는 «Unit 03» (2026-11-11)
-const chTxt=(c,unit)=>unit==='Unit'?`Unit ${String(c).padStart(2,'0')}`:`${c}${unit}`;
+const chTxt=(c,unit)=>unit==='Unit'?`Unit ${String(c).padStart(2,'0')}`:unit==='WEEK'?`WEEK ${c}`:`${c}${unit}`;   // 단어장 «WEEK 3»(2026-12-18)
 function buildSeries(items){
   const sm=new Map();
   items.forEach(it=>{
@@ -1884,7 +2048,7 @@ function buildSeries(items){
     sr.rev+=it.rev; sr.items.push(it);
     const c=+it.chapter||0; if(c>sr.chMax) sr.chMax=c;
     if(c&&it.chLabel) sr.chLabels[c]=it.chLabel;
-    if(it.chUnit==='강'||it.chUnit==='Unit') sr.unit=it.chUnit;
+    if(it.chUnit==='강'||it.chUnit==='Unit'||it.chUnit==='WEEK') sr.unit=it.chUnit;
   });
   return [...sm.values()].sort((a,b)=>b.rev-a.rev);
 }
@@ -1905,7 +2069,7 @@ function buildTargets(A){
     const chName=c=>sr.chLabels[c]||chTxt(c,sr.unit); // MT1 은 '13강' 이 아니라 'MT1' 로 적는다
     const chList=arr=>{ // 1·2·3과 / 12강·MT1·MT2 — 이름 강이 섞이면 하나씩 단위를 붙인다
       const nums=arr.filter(c=>!sr.chLabels[c]), labs=arr.filter(c=>sr.chLabels[c]).map(c=>sr.chLabels[c]);
-      return [nums.length?(sr.unit==='Unit'?'Unit '+nums.map(c=>String(c).padStart(2,'0')).join('·'):nums.join('·')+sr.unit):'',...labs].filter(Boolean).join('·');
+      return [nums.length?(sr.unit==='Unit'?'Unit '+nums.map(c=>String(c).padStart(2,'0')).join('·'):sr.unit==='WEEK'?'WEEK '+nums.join('·'):nums.join('·')+sr.unit):'',...labs].filter(Boolean).join('·');
     };
     // 빈칸이 같은 유형끼리 한 줄로 묶는다 — 1·2·6·7강이 3종 다 없으면 세 줄이 아니라 한 줄
     const gaps=new Map(); // 빈칸 서명 → {types, have, soldSame}
@@ -1942,7 +2106,7 @@ function buildTargets(A){
       if(cand) targets.push({score:sr.rev*0.9, title:`${sr.key} — 이어살 후보 ${cand}명`,
         reason:`${chName(sr.chMax)} 미만까지 구매한 고객 ${cand}명 · 다음 ${sr.unit} 노출·알림 우선`});
     }
-    if(sr.items.length>0 && sr.items.every(i=>i.rev>0) && sr.chMax>0 && !sr.chLabels[sr.chMax]){ // MT3 뒤엔 다음 강이 없다
+    if(sr.items.length>0 && sr.items.every(i=>i.rev>0) && sr.chMax>0 && !sr.chLabels[sr.chMax] && sr.unit!=='WEEK'){ // MT3 뒤엔 다음 강이 없다 · 단어장 WEEK 는 6주로 끝난다(2026-12-18 패널)
       targets.push({score:sr.rev*0.8, title:`${sr.key} ${chTxt(sr.chMax+1,sr.unit)} 이후 확장`,
         reason:`등록 자료 전량 판매(전환 100%) — 라인 확장 여력`});
     }
@@ -2410,7 +2574,7 @@ function renderAll(){
     `<b>실시간 수집</b> ${A.latest.date} · 스냅샷 ${A.snaps.length}개 · 자료 ${A.tl.n}${A.latest.declared?`/${A.latest.declared}`:''}개 · <b>정산</b> ~${A.T.last?A.T.last.slice(0,10):'-'} 확정분 · 구매 ${A.txns.length}개`:
     `데이터를 넣으면 리포트가 시작됩니다`;
   $('#txnCount').textContent=A.txns.length?`저장된 구매 내역 ${A.txns.length}개 (~${A.T.last?A.T.last.slice(0,10):''})`:'';
-  renderKpis(A); renderDelta(A); renderSig(A); renderTrend(A); renderTime(A); renderRank(A); renderSettle(A); renderTail(A); renderData(A);
+  renderKpis(A); renderDelta(A); renderSig(A); renderOrig(A); renderTrend(A); renderTime(A); renderRank(A); renderSettle(A); renderTail(A); renderData(A);
 }
 
 /* ================= 팀 공유 암호화 (AES-GCM + PBKDF2) ================= */
@@ -2436,7 +2600,8 @@ async function decryptBlob(blob,pw){
 function adoptState(st){
   st.txns=Array.isArray(st.txns)?st.txns:[];
   st.snaps=Array.isArray(st.snaps)?st.snaps:[];
-  st.snaps.forEach(sn=>sn.items.forEach(it=>Object.assign(it,classify(it.name))));
+  noteOriginals(st.snaps);
+  st.snaps.forEach(sn=>sn.items.forEach(it=>Object.assign(it,classify(it.name,it.expiry))));
   state=st; sortSnaps(); sortTxns();
 }
 function showGate(blob){
