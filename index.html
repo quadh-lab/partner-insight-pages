@@ -376,6 +376,7 @@ input[type=password], input[type=text]{
     <button class="tab" role="tab" data-p="tail">롱테일·만료</button>
     <button class="tab" role="tab" data-p="sig-killer">변형-킬러변형</button>
     <button class="tab" role="tab" data-p="sig-grammar">변형-변형어법</button>
+    <button class="tab" role="tab" data-p="sig-daily">변형-데일리</button>
     <button class="tab" role="tab" data-p="orig-voca">오리지널-단어장</button>
     <button class="tab" role="tab" data-p="data">데이터 관리</button>
     <button class="excl-tog" id="exclTog" type="button" aria-pressed="true" title="정밀(기본): 통계 제외 고객의 구매를 뺀 값 · 끄면 모든 고객을 합친 값"></button>
@@ -389,6 +390,7 @@ input[type=password], input[type=text]{
   <section class="panel" id="p-tail"></section>
   <section class="panel" id="p-sig-killer"></section>
   <section class="panel" id="p-sig-grammar"></section>
+  <section class="panel" id="p-sig-daily"></section>
   <section class="panel" id="p-orig-voca"></section>
   <section class="panel" id="p-data"></section>
 
@@ -495,6 +497,8 @@ function classify(name, expiry){
   // 판정 근거는 제목이 아니라 쏠북 그룹 «영어 오리지널 콘텐츠» — 원본 라이선스가 없어 만료일이 2101.01.31 로 찍힌다(나머지 992권은 전부 2027).
   // 정산 내역은 만료일이 없으므로 최신 스냅샷에서 모은 이름표(ORIGINAL_NAMES)로 맞춘다. 단어장은 그룹과 상관없이 오리지널.
   if(type==='단어장' || isOriginalExpiry(expiry) || ORIGINAL_NAMES.has(name)) category='오리지널';
+  // 데일리 통합본은 학평 지문 변형이라 수능/모의고사(2026-12-31) — 12-29~31 스냅샷엔 오리지널 그룹(만료 2101)·«고등» 제목으로 찍혀 있어 그것도 여기서 바로잡힌다
+  if(sig==='데일리 통합본') category='수능/모의고사';
   let course=head.replace(/^(고1|고2|고3|중1|중2|중3|초[1-6]|고등|중등)\s*/,'').replace(/\s*by\s+.+$/,'');
   const cut=course.search(/[A-Za-z가-힣]+\(/);
   if(cut>0) course=course.slice(0,cut);
@@ -510,6 +514,8 @@ function classify(name, expiry){
 // 변형어법 제목은 «… 변형문제 어법편 - 변형어법 …» 이라 «변형문제» 가 섞이지만 sig 로 먼저 잡히므로 문제없다.
 const SIGNATURES=[
   {key:'킬러변형', tab:'sig-killer', short:'킬', alias:[], desc:'모의고사 고난도 지문(20~40번)을 유형별로 변형한 문제집 — 회차·학년마다 1권'},
+  // 데일리 통합본(2026-12-31 사용자 «학평 변형문제 워크북 — 오리지널-데일리가 아니라 2026 모의고사 변형문제/워크북 분류») — 쏠북 그룹 2026 고N 모의고사, 칸 = WEEK
+  {key:'데일리 통합본', tab:'sig-daily', short:'데', alias:[], desc:'방학특강 — 학평 지문으로 하루 2지문을 단어·독해·어법·영작까지 끝내는 변형문제 워크북. 기본(고1)·심화(고2)·고난도(고3) × WEEK 1~6'},
   {key:'변형어법', tab:'sig-grammar', short:'어', alias:['어법실전'], desc:'모의고사 지문으로 만든 어법 문제집(밑줄·네모·빈칸 영작·서술형) — 회차·학년마다 1권'},
 ];
 // 오리지널 판정 — 원본 라이선스가 없는 자료는 쏠북이 만료일을 2101.01.31 로 준다(2026-12-18 실측: 오리지널 그룹 6권만 2101, 나머지 2027)
@@ -1499,7 +1505,7 @@ function renderSig(A){
       const row=i=>({it:i, since:i.buyers-((bm.get(i.id)||{}).buyers||0), sinceRev:i.rev-((bm.get(i.id)||{}).rev||0)});
       const sib=A.latest.items.filter(i=>seriesKey(i)===key&&i.id!==it.id).map(row).sort((a,b)=>b.since-a.since||b.it.rev-a.it.rev);
       return {key, rows:[row(it),...sib]};
-    });
+    }).filter((c,i,a)=>a.findIndex(x=>x.key===c.key)===i);   // 시리즈마다 한 번(2026-12-31 — 데일리는 6권이 한 시리즈라 같은 표가 6번 되풀이됐다)
     // 함께 산 자료 — 구매자가 언제든 같이 산 다른 자료(교차 판매 단서)
     const co=new Map(); let coCust=0;
     custs.forEach(c=>{ const g=custMap.get(c); if(!g) return;
@@ -2035,6 +2041,7 @@ const TYPE_FAMS=[['분석자료','분'],['워크북','워'],['변형문제','변
 const TYPE_SHORT_OF=tp=>tp==='본문 워크북'?'워본':tp==='단어장'?'단':(TYPE_FAMS.find(([t])=>t===tp)||[,'·'])[1];
 function seriesFams(sr){
   if(sr.items.some(i=>i.type==='단어장')) return [['단어장','단']];   // 단어장 시리즈(D.VOCA 기본·심화·고난도)는 단어장 한 줄 — 분·워·변·파 빈칸을 제작 후보로 치지 않는다
+  if(sr.items.some(i=>i.sig==='데일리 통합본')) return [['변형문제','데']];   // 데일리 통합본 시리즈는 데일리 한 줄(2026-12-31) — 분·워·파 빈칸을 제작 후보로 치지 않는다
   return sr.items.some(i=>i.type==='본문 워크북') ? [['본문 워크북','워본']] : TYPE_FAMS;
 }
 // 과 번호 표기 — «3과»·«3강», RP 는 «Unit 03» (2026-11-11)
@@ -2074,7 +2081,8 @@ function buildTargets(A){
     // 빈칸이 같은 유형끼리 한 줄로 묶는다 — 1·2·6·7강이 3종 다 없으면 세 줄이 아니라 한 줄
     const gaps=new Map(); // 빈칸 서명 → {types, have, soldSame}
     seriesFams(sr).forEach(([tp])=>{
-      const mine=sr.items.filter(i=>i.type===tp&&!i.sig);   // 변형 계열(sig)은 라인 빈칸 판정에서 뺀다 — 킬러변형·변형어법이 있다고 변형문제 라인이 찬 게 아니다
+      const mine=sr.items.filter(i=>i.type===tp&&(!i.sig||i.sig==='데일리 통합본'));   // 데일리 통합본은 sig 자체가 그 시리즈의 라인이라 뺄 수 없다(2026-12-31 패널 — 빼면 WEEK 1~6 전부 빈칸으로 잡힌다)
+        // 변형 계열(sig)은 라인 빈칸 판정에서 뺀다 — 킬러변형·변형어법이 있다고 변형문제 라인이 찬 게 아니다
       const have=new Set(mine.map(i=>+i.chapter||0));
       const soldSame=mine.filter(i=>i.rev>0).length;
       const missing=[];
@@ -2279,7 +2287,9 @@ function renderMatrix(items){
   const series=buildSeries(items);
   // 오리지널(단어장 등, 원본 지문 없음)은 교재·모의고사 표와 섞지 않고 맨 아래 따로 같은 모양의 표로 그린다(2026-12-18 사용자 «시리즈처럼 생긴 그리드를 아래쪽에 하나 더»)
   const origSer=series.filter(sr=>sr.category==='오리지널'), rest=series.filter(sr=>sr.category!=='오리지널');
-  const chSer=rest.filter(sr=>sr.chMax>0), flatSer=rest.filter(sr=>sr.chMax===0);
+  // 칸이 WEEK 인 시리즈(데일리 통합본, 2026-12-31)도 과·강 표와 섞지 않고 아래 따로 — 칸 1~6 이 과가 아니라 주차라서
+  const weekSer=rest.filter(sr=>sr.chMax>0&&sr.unit==='WEEK');
+  const chSer=rest.filter(sr=>sr.chMax>0&&sr.unit!=='WEEK'), flatSer=rest.filter(sr=>sr.chMax===0);
   const tipOf=it=>`${esc(shortName(it))} · ${won(it.rev)} · 구매 ${it.buyers}개`;
   const badge=(it,sh)=>`<span class="b ${it.rev>0?'sold':'listed'}" title="${tipOf(it)}">${sh}</span>`;
   const missBadge=(sr,tp,sh,where)=>`<span class="b miss" title="미등록 — 제작 후보: ${esc(sr.key)}${where?' '+where:''} ${tp}">${sh}</span>`;
@@ -2339,7 +2349,8 @@ function renderMatrix(items){
   });
   fl+=`</div>`;
   const og=origSer.length?`<div class="mxt" style="margin:18px 0 6px">오리지널 <span class="zero" style="font-weight:400">— 원본 지문 없는 자체 콘텐츠 · 칸 = WEEK</span></div><div class="mxh-box">${grid(origSer)}</div>`:'';
-  $('#mxWrap').innerHTML=`<div class="mxh-box">${mx}</div>`+(flatSer.length?fl:'')+og;
+  const wg=weekSer.length?`<div class="mxt" style="margin:18px 0 6px">방학특강 <span class="zero" style="font-weight:400">— 학평 변형 · 칸 = WEEK</span></div><div class="mxh-box">${grid(weekSer)}</div>`:'';
+  $('#mxWrap').innerHTML=`<div class="mxh-box">${mx}</div>`+(flatSer.length?fl:'')+wg+og;
 }
 function renderTail(A){
   const p=$('#p-tail');
